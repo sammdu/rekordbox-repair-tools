@@ -17,9 +17,8 @@ requires = ["uv_build>=0.12,<0.14"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
-module-root = "scripts"
 namespace = true
-source-include = ["SKILL.md", "references/**", "tests/**", "uv.lock"]
+source-include = ["tests/**", "uv.lock"]
 
 [tool.ruff.lint]
 ignore = ["RUF005"]

@@ -5,11 +5,10 @@ description: Recover damaged Rekordbox 6/7 databases (master.db). Use to compare
 
 # Rekordbox Repair
 
-Point `--project` at the directory containing this skill's `pyproject.toml`.
-This example uses `/path/to/rekordbox-repair` as the skill path.
+Point `--project` at the skill's `scripts/` directory.
 
 ```sh
-uv run --project /path/to/rekordbox-repair --locked --python 3.13 rekordbox-repair analyze master.db -o analysis.json
+uv run --project /path/to/rekordbox-repair/scripts --locked --python 3.13 rekordbox-repair analyze master.db -o analysis.json
 ```
 
 Use `--help` after a command for its arguments. Keep the original database,

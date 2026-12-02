@@ -3,6 +3,14 @@
 Recover track details, playlists, cues, and play history from a damaged
 Rekordbox 6/7 database (`master.db`).
 
+## How recovery works
+
+- Start with a copy of `master.db`. Use `extract-databases` if you have a ZIP
+  backup.
+- Run `analyze` to find damaged tables. Use `salvage` to recover the data that
+  can still be read.
+- Repair the database with `rebuild`. Use `verify` to check the repaired copy.
+
 ## Quick start
 
 Open Terminal on macOS or PowerShell on Windows in the folder with the
@@ -15,14 +23,6 @@ The examples below use `./rekordbox-repair.sh` and `work/master.db`. On Windows,
 use `.\rekordbox-repair.cmd` with the same arguments.
 
 > See [where to find `master.db` or how to extract it from a ZIP](#get-a-copy-of-the-database).
-
-## How recovery works
-
-- Start with a copy of `master.db`. Use `extract-databases` if you have a ZIP
-  backup.
-- Run `analyze` to find damaged tables. Use `salvage` to recover what can still
-  be read, such as track details, playlist entries, cues, and play history.
-- Repair the database with `rebuild`. Use `verify` to check the repaired copy.
 
 ## Usage
 

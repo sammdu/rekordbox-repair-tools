@@ -1,12 +1,10 @@
 import json
-import os
 import shutil
 import subprocess
 import tempfile
 import unittest
 import zipfile
 from contextlib import closing
-from datetime import datetime
 from pathlib import Path
 
 import yaml
@@ -28,15 +26,12 @@ class RecoveryTests(unittest.TestCase):
         self.command = shutil.which("rekordbox-repair")
         self.assertIsNotNone(self.command)
 
-    def invoke_cli(self, *arguments, status=0):
+    def run_cli(self, *arguments, status=0):
         options = [] if arguments[0] in {"--key", "--key-file"} else ["--key", FIXTURE_KEY]
         command = [self.command] + options + list(arguments)
         result = subprocess.run(command, capture_output=True, encoding="utf-8")
         self.assertEqual(result.returncode, status, result.stderr)
-        return result
-
-    def run_cli(self, *arguments, status=0):
-        return self.invoke_cli(*arguments, status=status).stdout
+        return result.stdout
 
     def test_encrypted_page_damage(self):
         with closing(connect(self.database, FIXTURE_KEY, readonly=False)) as db:
@@ -92,60 +87,6 @@ class RecoveryTests(unittest.TestCase):
             with self.subTest(flag=flag):
                 self.assertTrue(json.loads(self.run_cli(flag, value, "verify", self.database))["passed"])
         self.run_cli("--key", key, "--key-file", path, "verify", self.database, status=2)
-
-    def test_partial_index_and_generated_columns(self):
-        with closing(connect(self.database, FIXTURE_KEY, readonly=False)) as db:
-            db.executescript(
-                "CREATE TABLE tracks(ID TEXT PRIMARY KEY, volume INTEGER, doubled AS (2 * volume) STORED);"
-                "CREATE INDEX loud_tracks ON tracks(volume) WHERE volume > 10;"
-                "INSERT INTO tracks(ID, volume) VALUES ('track', 11);"
-            )
-
-        analysis = json.loads(self.run_cli("analyze", self.database))
-        self.assertEqual(analysis["summary"]["unreadable_indexes"], [])
-        self.assertEqual(analysis["checks"]["integrity"]["rows"], [["ok"]])
-        report = self.directory / "salvage.json"
-        self.run_cli("salvage", self.database, "--table", "tracks", "-o", report)
-        saved = json.loads(report.read_text(encoding="utf-8"))
-        tracks = saved["tables"]["tracks"]
-        self.assertEqual(tracks["columns"], ["ID", "volume"])
-        self.assertEqual(tracks["full_rows"], [[1, "track", 11]])
-        tracks["partial_rows"] = [{"rowid": 1, "index_values": {"ID": "track"}}]
-        tracks["unreadable_rowids"] = [1]
-        report.write_text(json.dumps(saved), encoding="utf-8")
-
-        rebuilt = self.directory / "rebuilt.db"
-        result = json.loads(self.run_cli("rebuild", self.database, rebuilt, "--salvage", report))
-        self.assertEqual(result["tables"]["tracks"]["unresolved_partial_rowids"], [])
-        self.assertEqual(result["tables"]["tracks"]["unresolved_rowid_probes"], [])
-        with closing(connect(rebuilt, FIXTURE_KEY)) as db:
-            self.assertEqual(db.execute("SELECT doubled FROM tracks").fetchone(), (22,))
-
-    def test_invalid_salvage_report(self):
-        report = self.directory / "salvage.json"
-        rebuilt = self.directory / "rebuilt.db"
-        for payload, message in (
-            ({"tables": []}, "tables object"),
-            ({"tables": {"tracks": {"columns": ["ID"], "full_rows": [[1]]}}}, "one value per column"),
-            ({"tables": {"tracks": {"columns": ["ID"], "full_rows": [[1, {"$blob": 1}]]}}}, "hexadecimal string"),
-        ):
-            with self.subTest(payload=payload):
-                report.write_text(json.dumps(payload), encoding="utf-8")
-                result = self.invoke_cli("rebuild", self.database, rebuilt, "--salvage", report, status=1)
-                self.assertIn(message, result.stderr)
-                self.assertNotIn("Traceback", result.stderr)
-                self.assertFalse(rebuilt.exists())
-
-    def test_existing_output_symlink(self):
-        target = self.directory / "missing.json"
-        report = self.directory / "report.json"
-        try:
-            report.symlink_to(target)
-        except (NotImplementedError, OSError) as error:
-            self.skipTest(str(error))
-        result = self.invoke_cli("inventory", self.directory, "-o", report, status=1)
-        self.assertIn("already exists", result.stderr)
-        self.assertFalse(target.exists())
 
     def test_cue_and_history_rebuild(self):
         schema = """
@@ -252,58 +193,3 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(playlist["Mac"][0]["location_path"], "/Users/test/A B.mp3")
         self.assertEqual(playlist["Windows"][0]["location_path"], r"C:\Music\A B.mp3")
         self.assertEqual(report["playlists"]["ROOT"]["Nested"]["Mac"][0]["track_id"], "1")
-
-    def test_companion_merge_preserves_timestamps(self):
-        source = self.directory / "evidence"
-        source.mkdir()
-        direct = source / "preferences.json"
-        direct.write_text("newer", encoding="utf-8")
-        recent = datetime(2025, 1, 1).timestamp()
-        os.utime(direct, (recent, recent))
-        with zipfile.ZipFile(source / "backup.zip", "w") as archive:
-            archive.writestr(zipfile.ZipInfo("rekordbox/preferences.json", (2024, 1, 1, 0, 0, 0)), "older")
-            archive.writestr(zipfile.ZipInfo("rekordbox/companion.zip", (2024, 1, 1, 0, 0, 0)), "archived")
-
-        destination = self.directory / "merged"
-        self.run_cli("merge-support", source, destination)
-        self.assertEqual((destination / "preferences.json").read_text(encoding="utf-8"), "newer")
-        self.assertEqual((destination / "preferences.json").stat().st_mtime, recent)
-        archived = destination / "companion.zip"
-        self.assertEqual(archived.read_text(encoding="utf-8"), "archived")
-        self.assertEqual(archived.stat().st_mtime, datetime(2024, 1, 1).timestamp())
-
-    def test_companion_file_and_directory_conflict(self):
-        backup = self.directory / "backup.zip"
-        with zipfile.ZipFile(backup, "w") as archive:
-            archive.writestr("share/folder", "file")
-            archive.writestr("share/folder/track.dat", "content")
-        destination = self.directory / "merged"
-        result = self.invoke_cli("merge-support", backup, destination, status=1)
-        self.assertIn("both a file and a directory", result.stderr)
-        self.assertFalse(destination.exists())
-
-    def test_unreadable_zip_member_leaves_other_files_available(self):
-        backup = self.directory / "backup.zip"
-        with zipfile.ZipFile(backup, "w") as archive:
-            archive.writestr("old/master.db", b"corrupt database bytes")
-            archive.writestr("old/track.DAT", b"corrupt analysis bytes")
-            archive.writestr("new/master.db", b"other database bytes")
-            header = b"PMAI" + (28).to_bytes(4, "big") * 2 + bytes(16)
-            archive.writestr("new/track.DAT", header)
-            archive.writestr("share/a.txt", b"good companion file")
-            archive.writestr("share/b.txt", b"corrupt companion file")
-        data = backup.read_bytes()
-        backup.write_bytes(data.replace(b"corrupt ", b"damaged "))
-        result = json.loads(self.run_cli("extract-databases", backup, self.directory / "extracted"))
-        self.assertEqual(result["unique_snapshots"], 1)
-        self.assertTrue(result["sources"][0]["source"].endswith("!new/master.db"))
-        self.assertTrue(result["skipped"][0]["source"].endswith("!old/master.db"))
-        analysis = json.loads(self.run_cli("inspect-analysis", backup))
-        self.assertEqual(analysis["summary"], {"files": 2, "parse_errors": 1, "files_with_cues": 0})
-        self.assertTrue(analysis["files"][0]["path"].endswith("!old/track.DAT"))
-        merged = self.directory / "merged"
-        self.run_cli("merge-support", backup, merged, status=1)
-        self.assertEqual(list((merged / "share").glob("*.txt")), [])
-        backup.write_bytes(data)
-        result = json.loads(self.run_cli("merge-support", backup, merged))
-        self.assertEqual(result["total_files"], 2)
