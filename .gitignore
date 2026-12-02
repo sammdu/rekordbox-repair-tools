@@ -1,0 +1,14 @@
+/.codex/
+/.claude/
+/.agents/
+/.aws/
+/work/
+.venv/
+.uv-cache/
+.uv-python/
+*.py[cod]
+__pycache__/
+.ruff_cache/
+.egg-info/
+.DS_Store
+Thumbs.db
