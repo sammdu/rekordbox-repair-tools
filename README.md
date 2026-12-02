@@ -24,6 +24,15 @@ use `.\rekordbox-repair.cmd` with the same arguments.
   be read, such as track details, playlist entries, cues, and play history.
 - Repair the database with `rebuild`. Use `verify` to check the repaired copy.
 
+## Usage
+
+```text
+./rekordbox-repair.sh [--key KEY | --key-file FILE] COMMAND [ARGS]
+```
+
+Use `-o FILE` to save a report. Run the launcher with `--help` to list commands,
+or add `--help` after a command to see its options.
+
 ## Get a copy of the database
 
 You can follow the examples by keeping your case files in `work/`.
@@ -32,10 +41,10 @@ Use your own paths if your files are elsewhere.
 ### From your Rekordbox library
 
 1. Open the library folder.
-   - **Windows.** Paste `%APPDATA%\Pioneer\rekordbox` into File Explorer's
-     address bar.
-   - **macOS.** In Finder, press Shift+Command+G and enter
-     `~/Library/Pioneer/rekordbox`.
+    - **Windows.** Paste `%APPDATA%\Pioneer\rekordbox` into File Explorer's
+      address bar.
+    - **macOS.** In Finder, press Shift+Command+G and enter
+      `~/Library/Pioneer/rekordbox`.
 2. If you moved the database, check **Preferences > Advanced > Database >
    Database management** for the drive in use.
 3. Quit Rekordbox and rekordboxAgent, then copy `master.db` to `work/`. Keep any
@@ -75,7 +84,7 @@ Run `salvage` to save readable data from damaged tables.
   fields. The [recovery guide](rekordbox-repair/references/recovery-method.md)
   shows how to recover more data from backups and repair cues or play history.
 
-## Build and check the replacement
+## Repair and verify the database
 
 ```sh
 ./rekordbox-repair.sh rebuild work/master.db work/rebuilt.db --salvage work/salvage.json -o work/rebuild.json
@@ -87,9 +96,37 @@ Run `salvage` to save readable data from damaged tables.
   [handoff steps](rekordbox-repair/references/recovery-method.md#check-the-result)
   to test the database in Rekordbox before replacing your library.
 
-Add `--help` after a command to see its options. Use `-o FILE` to save a report.
-For a custom key, put `--key KEY` or `--key-file FILE` between the launcher and
-the command name.
+## More commands
+
+### List backup files and compare databases
+
+```sh
+./rekordbox-repair.sh inventory work/backup.zip -o work/inventory.json
+./rekordbox-repair.sh compare-databases work/master.db work/older/master.db -o work/comparison.json
+```
+
+`inventory` lists files in the backup. `compare-databases` identifies tables
+that differ between the two copies.
+
+### Find tracks in an XML export
+
+```sh
+./rekordbox-repair.sh compare-xml work/collection.xml work/rebuilt.db
+./rekordbox-repair.sh xml-only-tracks work/collection.xml work/rebuilt.db -o work/xml-only.yaml
+```
+
+`compare-xml` compares track IDs. `work/xml-only.yaml` lists tracks found only
+in the XML export, grouped by playlist.
+
+### Inspect analysis files and collect companion files
+
+```sh
+./rekordbox-repair.sh inspect-analysis work/backup.zip -o work/analysis-files.json
+./rekordbox-repair.sh merge-support work/backup.zip work/companion -o work/companion.json
+```
+
+`inspect-analysis` reports ANLZ tags and cue counts. `merge-support` gathers
+the newest copies of accompanying files, such as files under `share/`.
 
 ## Agent Skills
 
@@ -102,5 +139,14 @@ backup. See [SKILL.md](rekordbox-repair/SKILL.md).
 
 ## References
 
+### Dependencies
+
+- [sqlcipher3-wheels](https://pypi.org/project/sqlcipher3-wheels/) for processing encrypted SQLite databases.
+- [pyrekordbox](https://pyrekordbox.readthedocs.io/) for processing Rekordbox analysis files.
+- [PyYAML](https://pyyaml.org/) for processing yaml files.
+
+### Content
+
+- [Project source on GitHub](https://github.com/sammdu/rekordbox-repair-tools)
 - [Pioneer DeviceSQL and ANLZ format notes](https://github.com/morizkraemer/fourfour/blob/master/pioneer-usb-writer/reference-code/PIONEER.md) ([Web Archive](https://web.archive.org/web/20261202032145/https://github.com/morizkraemer/fourfour/blob/master/pioneer-usb-writer/reference-code/PIONEER.md))
 - [Rekordbox OneLibrary and Device Library Plus encryption notes](https://gist.github.com/0xdevalias/b803476793b56f7c45e6361799168eb0) ([Web Archive](https://web.archive.org/web/20261202032340/https://gist.github.com/0xdevalias/b803476793b56f7c45e6361799168eb0))

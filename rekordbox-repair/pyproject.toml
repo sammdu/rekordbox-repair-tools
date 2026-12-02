@@ -13,14 +13,13 @@ dependencies = [
 rekordbox-repair = "rekordbox_repair.cli:main"
 
 [build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
+requires = ["uv_build>=0.12,<0.14"]
+build-backend = "uv_build"
 
-[tool.hatch.build.targets.wheel]
-packages = ["scripts/rekordbox_repair"]
-
-[tool.hatch.build.targets.sdist]
-include = ["/scripts", "/references", "/tests", "/SKILL.md", "/uv.lock"]
+[tool.uv.build-backend]
+module-root = "scripts"
+namespace = true
+source-include = ["SKILL.md", "references/**", "tests/**", "uv.lock"]
 
 [tool.ruff.lint]
 ignore = ["RUF005"]

@@ -5,17 +5,37 @@ description: Recover damaged Rekordbox 6/7 databases (master.db). Use to compare
 
 # Rekordbox Repair
 
-Run `uv run --project "<skill directory>" --locked --python 3.13 rekordbox-repair COMMAND`.
-Use `COMMAND --help` for options. Read the
-[recovery guide](references/recovery-method.md) for diagnosis, salvage, and verification.
+Point `--project` at the directory containing this skill's `pyproject.toml`.
+This example uses `/path/to/rekordbox-repair` as the skill path.
 
-- **Diagnose.** Keep evidence read-only. Use `inventory` and `extract-databases`
-  for backups. Run `analyze` on each candidate database and
-  `compare-databases` before combining snapshots.
-- **Recover.** Prefer complete rows and retain field-level evidence for partial
-  rows. Base rowid limits on case evidence. When `contentCue`, `djmdCue`, or
-  `djmdSongHistory` is damaged, see [cue and history repair](references/cue-and-history-repair.md).
-- **Validate.** Rebuild to a new path. Reconcile verification and counts with
-  the evidence. Report conflicting values, reconstructed fields, and confirmed
-  rows left unrecovered. Flag rowid ranges where coverage remains uncertain.
-  Use a disposable copy for application testing with Cloud Library Sync disabled.
+```sh
+uv run --project /path/to/rekordbox-repair --locked --python 3.13 rekordbox-repair analyze master.db -o analysis.json
+```
+
+Use `--help` after a command for its arguments. Keep the original database,
+accompanying WAL, and backups intact.
+
+## Recover a database
+
+1. Use `inventory` to identify inputs and `extract-databases` to copy
+   databases out of ZIP backups. Check `sources` and `skipped` in the
+   extraction report.
+2. Run `analyze` to find damaged tables and indexes. Use `compare-databases`
+   to compare snapshots before combining rows. Consult the
+   [recovery guide](references/recovery-method.md#inspect-the-backup) for WAL
+   handling and page checks.
+3. Use `salvage` to recover complete rows and readable fields. Check
+   `partial_rows` and `unreadable_rowids`. Set `--rowid-limit TABLE=N` when
+   indexes miss rows and case evidence supports the bound.
+4. Run `rebuild` to a new path. Pass replacement rows with `--salvage`.
+   For `contentCue`, `djmdCue`, or `djmdSongHistory`, see
+   [cue and history repair](references/cue-and-history-repair.md).
+5. Run `verify` and reconcile table counts with the source and salvage reports.
+   Report conflicts, reconstructed fields, confirmed losses, and rowid ranges
+   with uncertain coverage. Follow the
+   [application check](references/recovery-method.md#check-the-result) on a
+   disposable copy.
+
+Use `compare-xml` and `xml-only-tracks` when a collection XML export is
+available. Use `inspect-analysis` for ANLZ tags and `merge-support` to gather
+companion files for the rebuilt library.
